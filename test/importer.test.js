@@ -123,9 +123,11 @@ test('plans a new page and keeps an existing page author, header, and publish-da
   const withoutAuthor = articleDoc({ blocks: sampleDoc().body.content.filter(block => !block.paragraph?.elements?.[0]?.textRun?.content?.startsWith('Author')) });
   const update = await planImport(parseArticleDoc(withoutAuthor), fakeClient({
     pages: [existingPage()],
-    entries: [{ uid: 'bltarticle', _version: 2, title: 'Old RTF', tags: [], rich_text: { text: '', custom_script: '<p>old</p>' } }]
+    entries: [{ uid: 'bltarticle', _version: 2, title: 'Expert Advice - Old title - RTF', tags: [], rich_text: { text: '', custom_script: '<p>old</p>' } }]
   }));
   assert.equal(update.summary.action, 'update');
+  assert.equal(update.summary.richTextAction, 'update');
+  assert.deepEqual(update.detachedRichText, []);
   assert.equal(update.proposedPage.article_details.article_author, 'Kelsy Kim');
   assert.equal(update.proposedPage.article_details.enabled, false);
   assert.equal(update.proposedPage.do_not_update_publish_date, true);
@@ -180,6 +182,74 @@ test('does not write when an asset is missing or the page changed after planning
   client.bump();
   await assert.rejects(() => applyImport(plan, client), /changed since planning/);
   assert.equal(client.calls.some(call => call.method === 'update'), false);
+});
+
+function richText(uid, title) {
+  return { uid, _version: 3, title, tags: [], rich_text: { text: '', custom_script: '<p>legacy</p>' } };
+}
+
+function pageWith(uids) {
+  const page = existingPage();
+  page.main_components = [
+    { uid: SHARED_RICH_TEXT.pseudoHeader, _content_type_uid: 'richText' },
+    ...uids.map(uid => ({ uid, _content_type_uid: 'richText' })),
+    { uid: SHARED_RICH_TEXT.scripts, _content_type_uid: 'richText' }
+  ];
+  return page;
+}
+
+test('edits the importer-named rich text in place and detaches the other page rich text', async () => {
+  const parsed = parseArticleDoc(sampleDoc());
+  const client = fakeClient({
+    pages: [pageWith(['bltlegacycss', 'bltowned'])],
+    entries: [richText('bltlegacycss', 'Rimfire legacy CSS'), richText('bltowned', 'Expert Advice - Old title - RTF')]
+  });
+  const plan = await planImport(parsed, client);
+  assert.equal(plan.summary.richTextAction, 'update');
+  assert.equal(plan.summary.richTextUid, 'bltowned');
+  assert.deepEqual(plan.detachedRichText, [{ uid: 'bltlegacycss', title: 'Rimfire legacy CSS' }]);
+
+  const result = await applyImport(plan, client);
+  assert.equal(client.calls.some(call => call.method === 'create' && call.type === 'richText'), false);
+  const updated = client.calls.find(call => call.method === 'update' && call.type === 'richText');
+  assert.equal(updated.uid, 'bltowned');
+  assert.equal(updated.entry.title, `Expert Advice - ${parsed.title} - RTF`);
+  assert.deepEqual(result.page.main_components.map(item => item.uid), [
+    SHARED_RICH_TEXT.pseudoHeader, SHARED_RICH_TEXT.css, 'bltowned', SHARED_RICH_TEXT.scripts
+  ]);
+});
+
+test('creates a new rich text and removes hand-built rich text from the page when none is importer-named', async () => {
+  const client = fakeClient({
+    pages: [pageWith(['bltbody', 'bltfaq'])],
+    entries: [richText('bltbody', 'Rimfire vs Centerfire body'), richText('bltfaq', 'Rimfire FAQ')]
+  });
+  const plan = await planImport(parseArticleDoc(sampleDoc()), client);
+  assert.equal(plan.summary.action, 'update');
+  assert.equal(plan.summary.richTextAction, 'create');
+  assert.deepEqual(plan.summary.detachedRichText, ['bltbody', 'bltfaq']);
+
+  const result = await applyImport(plan, client);
+  assert.equal(client.calls.some(call => call.method === 'update' && call.type === 'richText'), false);
+  assert.deepEqual(result.page.main_components.map(item => item.uid), [
+    SHARED_RICH_TEXT.pseudoHeader, SHARED_RICH_TEXT.css, 'bltnewrtf', SHARED_RICH_TEXT.scripts
+  ]);
+});
+
+test('picks the exact-title importer rich text when several match the name format, and stops when ambiguous', async () => {
+  const parsed = parseArticleDoc(sampleDoc());
+  const exact = `Expert Advice - ${parsed.title} - RTF`;
+  const plan = await planImport(parsed, fakeClient({
+    pages: [pageWith(['bltold', 'bltexact'])],
+    entries: [richText('bltold', 'Expert Advice - Older - RTF'), richText('bltexact', exact)]
+  }));
+  assert.equal(plan.summary.richTextUid, 'bltexact');
+  assert.deepEqual(plan.summary.detachedRichText, ['bltold']);
+
+  await assert.rejects(() => planImport(parsed, fakeClient({
+    pages: [pageWith(['blta', 'bltb'])],
+    entries: [richText('blta', 'Expert Advice - A - RTF'), richText('bltb', 'Expert Advice - B - RTF')]
+  })), /several importer rich text entries/);
 });
 
 test('stops when a page has a non-rich-text main component or an unknown category', async () => {

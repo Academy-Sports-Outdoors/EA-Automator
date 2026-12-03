@@ -56,6 +56,10 @@ function summaryLines({ args, plan, environments, result }) {
   const richTextUid = result?.richText.uid || plan.summary.richTextUid;
   if (pageUid) lines.push(`- Page: [Open in Contentstack](${editUrl(PAGE_TYPE, pageUid)})`);
   if (richTextUid) lines.push(`- Article rich text: [Open in Contentstack](${editUrl(RICH_TEXT_TYPE, richTextUid)})`);
+  if (plan.summary.richTextAction) lines.push(`- Article rich text action: ${plan.summary.richTextAction}`);
+  for (const entry of plan.detachedRichText || []) {
+    lines.push(`- Removed from Main Components (entry kept): [${entry.title || entry.uid}](${editUrl(RICH_TEXT_TYPE, entry.uid)})`);
+  }
   lines.push(`- Assets matched: ${plan.assetReport.matched.length}`, `- Assets missing: ${plan.assetReport.missing.length}`);
   if (plan.assetReport.missing.length) lines.push(`- Missing slots: ${plan.assetReport.missing.map(slot => slot.slot).join(', ')}`);
   return lines;

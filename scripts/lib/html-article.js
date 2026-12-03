@@ -10,7 +10,7 @@ const SOCIAL_ICONS = Object.freeze({
 function safeHref(raw) {
   const value = String(raw || '').trim();
   if (!value) return null;
-  if (value.startsWith('#') && /^#[A-Za-z0-9_-]+$/.test(value)) return value;
+  if (value.startsWith('#') && /^#[A-Za-z0-9_.-]+$/.test(value)) return value;
   if (value.startsWith('/') && !value.startsWith('//') && !/[\\\u0000-\u001f]/.test(value)) return value;
   try {
     const url = new URL(value);
@@ -36,13 +36,23 @@ export function slugify(text) {
   return normalize(text).replace(/ /g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'section';
 }
 
-function renderInlines(inlines) {
+function resolveInlineHref(inline, anchors) {
+  if (inline?.headingId && anchors.byHeadingId[inline.headingId]) {
+    return `#${anchors.byHeadingId[inline.headingId]}`;
+  }
+  if (inline?.bookmarkId && anchors.byBookmarkId[inline.bookmarkId]) {
+    return `#${anchors.byBookmarkId[inline.bookmarkId]}`;
+  }
+  return safeHref(inline?.href);
+}
+
+function renderInlines(inlines, anchors = { byHeadingId: {}, byBookmarkId: {} }) {
   return (inlines || []).map(inline => {
     if (inline.break) return '<br>';
     let html = escapeText(inline.text);
     if (inline.italic) html = `<em>${html}</em>`;
     if (inline.bold) html = `<strong>${html}</strong>`;
-    const href = safeHref(inline.href);
+    const href = resolveInlineHref(inline, anchors);
     if (href) html = `<a href="${escapeText(href)}">${html}</a>`;
     return html;
   }).join('');
@@ -93,7 +103,7 @@ function expandBlocks(blocks) {
         if (current.type === 'paragraph') {
           const split = splitQuestion(plainInlines(current.inlines));
           if (split) {
-            nodes.push({ type: 'heading', level: 3, text: split.question });
+            nodes.push({ type: 'heading', level: 3, text: split.question, docsHeadingId: null });
             nodes.push({ type: 'paragraph', inlines: [{ text: split.answer }] });
           } else nodes.push(current);
         } else nodes.push(current);
@@ -124,7 +134,7 @@ function groupParagraphs(nodes) {
 
 function assignHeadingIds(nodes) {
   const used = new Set();
-  const headings = [];
+  const anchors = { byHeadingId: {}, byBookmarkId: {} };
   for (const node of nodes) {
     if (node.type !== 'heading') continue;
     const base = slugify(node.text);
@@ -133,34 +143,30 @@ function assignHeadingIds(nodes) {
     while (used.has(id)) id = `${base}-${count++}`;
     used.add(id);
     node.id = id;
-    headings.push(node);
+    if (node.docsHeadingId) anchors.byHeadingId[node.docsHeadingId] = id;
   }
-  return headings;
+  return anchors;
 }
 
-function matchHeading(question, headings) {
-  const wanted = normalize(question);
-  if (wanted.length < 8) return null;
-  let best = null;
-  for (const heading of headings) {
-    const candidate = normalize(heading.text);
-    if (candidate.length < 8) continue;
-    if (wanted === candidate || wanted.includes(candidate) || candidate.includes(wanted)) {
-      if (!best || candidate.length > normalize(best.text).length) best = heading;
-    }
+function firstInternalHref(inlines, anchors) {
+  for (const inline of inlines || []) {
+    const href = resolveInlineHref(inline, anchors);
+    if (href?.startsWith('#')) return href;
   }
-  return best;
+  return null;
 }
 
-function takeawaysHtml(items, headings) {
+function takeawaysHtml(items, anchors) {
   const rows = items.filter(inlines => plainInlines(inlines)).map(inlines => {
     const text = plainInlines(inlines);
     const split = splitQuestion(text);
-    if (!split) return `<li>${renderInlines(inlines)}</li>`;
-    const heading = matchHeading(split.question, headings);
+    if (!split) return `<li>${renderInlines(inlines, anchors)}</li>`;
+    const target = firstInternalHref(inlines, anchors);
     const question = escapeText(split.question);
     const answer = escapeText(split.answer);
-    const label = heading ? `<a href="#${escapeText(heading.id)}"><strong>${question}</strong></a>` : `<strong>${question}</strong>`;
+    const label = target
+      ? `<a href="${escapeText(target)}"><strong>${question}</strong></a>`
+      : `<strong>${question}</strong>`;
     return `<li>${label} — ${answer}</li>`;
   }).join('');
   return `<div class="corners"><div class="row"><div class="col-12 pl-md-3 pl-1 pr-3 pt-3 bg-light-blue"><h2 class="color-dark-blue">Key Takeaways</h2></div></div><div class="row"><div class="col-12 pl-md-3 pr-md-3 pb-3 mb-2 mb-md-3 bg-light-blue"><ul>${rows}</ul></div></div></div>`;
@@ -182,16 +188,58 @@ function typeAttribute(value) {
   return value && /^[\w.+-]+\/[\w.+-]+$/.test(value) ? ` type="${escapeText(value)}"` : '';
 }
 
-function tableHtml(table) {
-  const [header, ...body] = table.rows;
-  const head = `<thead><tr>${header.map(cell => `<th>${renderInlines(cell)}</th>`).join('')}</tr></thead>`;
-  const rows = body.map(row => `<tr>${row.map(cell => `<td>${renderInlines(cell)}</td>`).join('')}</tr>`).join('');
-  return `<table class="mb-2 mb-md-3">${head}<tbody>${rows}</tbody></table>`;
+const TABLE_SWIPE_ICON = 'https://images.contentstack.io/v3/assets/blt964243cdd7810dea/blt2236440b7aceb30f/swip-icon.svg';
+
+function tableColumnCount(table) {
+  const widths = [
+    table.columnCount || 0,
+    table.columnHeaders?.length || 0,
+    ...(table.rows || []).map(row => row.length)
+  ];
+  return Math.max(1, ...widths);
 }
 
-function listHtml(list) {
+function tableColumnWidths(columnCount) {
+  if (columnCount <= 1) return ['100%'];
+  const rest = Math.floor(80 / (columnCount - 1));
+  return Array.from({ length: columnCount }, (_, index) => (index === 0 ? '20%' : `${rest}%`));
+}
+
+function renderTableHeadingInlines(inlines, anchors) {
+  // Heading rows already use Academy bold styles; avoid nested <strong>.
+  return renderInlines((inlines || []).map(inline => (inline.bold ? { ...inline, bold: false } : inline)), anchors);
+}
+
+function tableMainHeadingRow(mainHeading, columnCount, anchors) {
+  if (!mainHeading?.length) return '';
+  return `<tr><th class="color-blue text-center" colspan="${columnCount}"><span class="text-white">${renderTableHeadingInlines(mainHeading, anchors)}</span></th></tr>`;
+}
+
+function tableColumnHeadingRow(columnHeaders, anchors) {
+  if (!columnHeaders?.length) return '';
+  const widths = tableColumnWidths(columnHeaders.length);
+  const cells = columnHeaders.map((cell, index) => (
+    `<td class="bg-light-blue poppins-bold fz-16-24 bordered" width="${widths[index]}">${renderTableHeadingInlines(cell, anchors)}</td>`
+  )).join('');
+  return `<tr>${cells}</tr>`;
+}
+
+function tableBodyRows(rows, anchors) {
+  return (rows || []).map(row => {
+    const cells = row.map(cell => `<td><div><p>${renderInlines(cell, anchors)}</p></div></td>`).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+}
+
+function tableHtml(table, anchors) {
+  const columnCount = tableColumnCount(table);
+  const body = `${tableMainHeadingRow(table.mainHeading, columnCount, anchors)}${tableColumnHeadingRow(table.columnHeaders, anchors)}${tableBodyRows(table.rows, anchors)}`;
+  return `<div class="row"><div class="col-12"><div class="table-responsive mb-2"><span class="table-responsive-swipe-right-icon d-sm-block"><img class="swipe-icon nodesktop" src="${TABLE_SWIPE_ICON}" alt="Swipe Right Icon"></span><table class="table-font color-dark-blue striped"><tbody>${body}</tbody></table></div></div></div>`;
+}
+
+function listHtml(list, anchors) {
   const tag = list.ordered ? 'ol' : 'ul';
-  const items = list.items.map(item => `<li>${renderInlines(item)}</li>`).join('');
+  const items = list.items.map(item => `<li>${renderInlines(item, anchors)}</li>`).join('');
   return paragraphGroup(`<${tag}>${items}</${tag}>`);
 }
 
@@ -204,12 +252,12 @@ function sidebarHtml(related, title, pageUrl) {
 
 export function renderArticle({ title, url, blocks, related = [], resolutions = {} }) {
   const nodes = expandBlocks(blocks);
-  const headings = assignHeadingIds(nodes);
+  const anchors = assignHeadingIds(nodes);
   const unresolved = [];
   const content = [];
   for (const node of nodes) {
     if (node.type === 'takeaways') {
-      content.push(takeawaysHtml(node.items, headings));
+      content.push(takeawaysHtml(node.items, anchors));
       continue;
     }
     if (node.type === 'heading') {
@@ -217,15 +265,15 @@ export function renderArticle({ title, url, blocks, related = [], resolutions = 
       continue;
     }
     if (node.type === 'paragraphs') {
-      content.push(paragraphGroup(node.items.map(item => `<p>${renderInlines(item.inlines)}</p>`).join('')));
+      content.push(paragraphGroup(node.items.map(item => `<p>${renderInlines(item.inlines, anchors)}</p>`).join('')));
       continue;
     }
     if (node.type === 'list') {
-      content.push(listHtml(node));
+      content.push(listHtml(node, anchors));
       continue;
     }
     if (node.type === 'table') {
-      content.push(tableHtml(node));
+      content.push(tableHtml(node, anchors));
       continue;
     }
     if (node.type === 'image') {

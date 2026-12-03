@@ -66,6 +66,14 @@ export function normalizeArticleUrl(value) {
   return path;
 }
 
+function internalLinkIds(link) {
+  if (!link || typeof link !== 'object') return { headingId: null, bookmarkId: null };
+  return {
+    headingId: link.heading?.id || link.headingId || null,
+    bookmarkId: link.bookmark?.id || link.bookmarkId || null
+  };
+}
+
 function inlineRuns(paragraph) {
   const runs = [];
   for (const element of paragraph?.elements || []) {
@@ -73,11 +81,14 @@ function inlineRuns(paragraph) {
     const text = (element.textRun.content || '').replace(/\n$/, '');
     if (!text) continue;
     const style = element.textRun.textStyle || {};
+    const internal = internalLinkIds(style.link);
     runs.push({
       text,
       bold: Boolean(style.bold),
       italic: Boolean(style.italic),
-      href: style.link?.url || null
+      href: style.link?.url || null,
+      headingId: internal.headingId,
+      bookmarkId: internal.bookmarkId
     });
   }
   return runs;
@@ -120,6 +131,62 @@ function safeAuthorUrl(value) {
   return url.href;
 }
 
+function cellPlainText(cell) {
+  return (cell || []).filter(inline => !inline.break).map(inline => inline.text || '').join('').replace(/\s+/g, ' ').trim();
+}
+
+function cellIsBold(cell) {
+  const runs = (cell || []).filter(inline => !inline.break && String(inline.text || '').trim());
+  return runs.length > 0 && runs.every(inline => inline.bold);
+}
+
+function nonEmptyCells(row) {
+  return (row || []).filter(cell => cellPlainText(cell));
+}
+
+function isMainHeadingRow(row, columnCount) {
+  if (columnCount < 2) return false;
+  return nonEmptyCells(row).length === 1;
+}
+
+function isColumnHeaderRow(row) {
+  const filled = nonEmptyCells(row);
+  return filled.length > 0 && filled.every(cellIsBold);
+}
+
+/**
+ * Split table rows into an optional main title, optional column headers, and body.
+ *
+ * Main heading: first row has exactly one non-empty cell in a multi-column table
+ * (merge the cells in Docs, or leave the other cells blank).
+ * Column headings: the next heading row where every filled cell is bold.
+ * Either heading may be omitted; remaining rows are body data.
+ */
+export function classifyTableRows(rows) {
+  if (!rows?.length) return { mainHeading: null, columnHeaders: null, rows: [], columnCount: 1 };
+  const columnCount = Math.max(...rows.map(row => row.length));
+  let index = 0;
+  let mainHeading = null;
+  let columnHeaders = null;
+
+  if (isMainHeadingRow(rows[0], columnCount)) {
+    mainHeading = nonEmptyCells(rows[0])[0];
+    index = 1;
+  }
+
+  if (index < rows.length && isColumnHeaderRow(rows[index])) {
+    columnHeaders = rows[index];
+    index += 1;
+  }
+
+  return {
+    mainHeading,
+    columnHeaders,
+    rows: rows.slice(index),
+    columnCount
+  };
+}
+
 export function bodyWordCount(blocks) {
   const words = [];
   const walk = inlines => {
@@ -130,7 +197,11 @@ export function bodyWordCount(blocks) {
     else if (block.type === 'image' && block.alt) words.push(block.alt);
     else if (block.type === 'paragraph') walk(block.inlines);
     else if (block.type === 'list') for (const item of block.items) walk(item);
-    else if (block.type === 'table') for (const row of block.rows) for (const cell of row) walk(cell);
+    else if (block.type === 'table') {
+      if (block.mainHeading) walk(block.mainHeading);
+      if (block.columnHeaders) for (const cell of block.columnHeaders) walk(cell);
+      for (const row of block.rows || []) for (const cell of row) walk(cell);
+    }
   }
   return words.join(' ').trim().split(/\s+/).filter(Boolean).length;
 }
@@ -257,7 +328,7 @@ export function parseArticleDoc(doc) {
         if (cells.every(cell => !cell.some(inline => inline.text?.trim()))) continue;
         rows.push(cells);
       }
-      if (rows.length) blocks.push({ type: 'table', rows });
+      if (rows.length) blocks.push({ type: 'table', ...classifyTableRows(rows) });
       continue;
     }
     const paragraph = block.paragraph;
@@ -284,7 +355,12 @@ export function parseArticleDoc(doc) {
     if (style === 'HEADING_1' || style === 'HEADING_2' || style === 'HEADING_3' || style === 'HEADING_4') {
       flushList();
       if (!text) throw new ArticleDocError('A heading cannot be empty.');
-      blocks.push({ type: 'heading', level: style === 'HEADING_3' || style === 'HEADING_4' ? 3 : 2, text });
+      blocks.push({
+        type: 'heading',
+        level: style === 'HEADING_3' || style === 'HEADING_4' ? 3 : 2,
+        text,
+        docsHeadingId: paragraph.paragraphStyle?.headingId || null
+      });
       continue;
     }
     if (paragraph.bullet) {

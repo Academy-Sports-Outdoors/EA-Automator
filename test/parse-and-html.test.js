@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { docIdFromInput } from '../scripts/lib/google-docs.js';
 import { renderArticle } from '../scripts/lib/html-article.js';
-import { ArticleDocError, parseArticleDoc } from '../scripts/lib/parse-article-doc.js';
-import { articleDoc, paragraph, sampleDoc } from './helpers/doc.js';
+import { ArticleDocError, classifyTableRows, parseArticleDoc } from '../scripts/lib/parse-article-doc.js';
+import { articleDoc, paragraph, run, sampleDoc, table } from './helpers/doc.js';
 
 test('reads a Doc ID from a raw ID or a Doc URL', () => {
   assert.equal(docIdFromInput('1XvosdQYBHwwROZh-JkX9PoQSk7FVIYtlHbFmhQXitAw'), '1XvosdQYBHwwROZh-JkX9PoQSk7FVIYtlHbFmhQXitAw');
@@ -98,9 +98,32 @@ test('renders BBCOR article HTML with takeaways, assets, tables, and escaped tex
   assert.match(html, /class="corners"/);
   assert.match(html, /<a href="#tempered-glass"><strong>Which is better, tempered glass\?<\/strong><\/a>/);
   assert.match(html, /id="tempered-glass"/);
+  const withoutLink = renderArticle({
+    title: parsed.title,
+    url: parsed.url,
+    blocks: parsed.blocks.map(block => {
+      if (block.type !== 'list') return block;
+      return {
+        ...block,
+        items: block.items.map(item => item.map(run => {
+          const { headingId, bookmarkId, ...rest } = run;
+          return rest;
+        }))
+      };
+    }),
+    related: [],
+    resolutions: {}
+  }).html;
+  assert.doesNotMatch(withoutLink, /href="#tempered-glass"/);
   assert.match(html, /srcset="https:\/\/images\.example\/desktop\.png" media="\(min-width: 768px\)"/);
   assert.match(html, /Unresolved asset 2:/);
-  assert.match(html, /<thead><tr><th>Feature<\/th><th>Tempered Glass<\/th><th>Acrylic<\/th><\/tr><\/thead>/);
+  assert.match(html, /class="table-font color-dark-blue striped"/);
+  assert.match(html, /bg-light-blue poppins-bold fz-16-24 bordered[^>]*>Feature/);
+  assert.match(html, /bg-light-blue poppins-bold fz-16-24 bordered[^>]*>Tempered Glass/);
+  assert.match(html, /color-blue text-center" colspan="3"><span class="text-white">Backboard Materials: Key Differences<\/span>/);
+  assert.match(html, /bg-light-blue poppins-bold fz-16-24 bordered[^>]*>Feature/);
+  assert.match(html, /<td><div><p>Durability<\/p><\/div><\/td>/);
+  assert.match(html, /<td><div><p>Feel<\/p><\/div><\/td>/);
   assert.match(html, /<strong>the right hoop<\/strong>/);
   assert.match(html, /href="https:\/\/www\.academy\.com\/c\/sports\/basketball"/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
@@ -111,6 +134,76 @@ test('renders BBCOR article HTML with takeaways, assets, tables, and escaped tex
   assert.match(html, /<ol><li>Check the base\.<\/li><\/ol>/);
   assert.equal(unresolved.length, 1);
   assert.equal(parsed.blocks.filter(block => block.type === 'heading' && block.text === 'How to Choose a Basketball Hoop').length, 0);
+});
+
+test('classifies optional main and column table headings', () => {
+  const both = classifyTableRows([
+    [[{ text: 'Rimfire vs Centerfire: Key Differences' }], [], []],
+    [[{ text: 'Category', bold: true }], [{ text: 'Rimfire', bold: true }], [{ text: 'Centerfire', bold: true }]],
+    [[{ text: 'Recoil' }], [{ text: 'Low' }], [{ text: 'Higher' }]]
+  ]);
+  assert.equal(both.mainHeading[0].text, 'Rimfire vs Centerfire: Key Differences');
+  assert.equal(both.columnHeaders[0][0].text, 'Category');
+  assert.equal(both.rows.length, 1);
+
+  const columnsOnly = classifyTableRows([
+    [[{ text: 'Feature', bold: true }], [{ text: 'Glass', bold: true }], [{ text: 'Acrylic', bold: true }]],
+    [[{ text: 'Rebound' }], [{ text: 'Best' }], [{ text: 'Good' }]]
+  ]);
+  assert.equal(columnsOnly.mainHeading, null);
+  assert.equal(columnsOnly.columnHeaders[1][0].text, 'Glass');
+  assert.equal(columnsOnly.rows.length, 1);
+
+  const mainOnly = classifyTableRows([
+    [[{ text: 'Pros and Cons' }], [], []],
+    [[{ text: 'Rimfire Pros' }], [{ text: 'Rimfire Cons' }]]
+  ]);
+  assert.equal(mainOnly.mainHeading[0].text, 'Pros and Cons');
+  assert.equal(mainOnly.columnHeaders, null);
+  assert.equal(mainOnly.rows.length, 1);
+
+  const neither = classifyTableRows([
+    [[{ text: 'Left' }], [{ text: 'Right' }]]
+  ]);
+  assert.equal(neither.mainHeading, null);
+  assert.equal(neither.columnHeaders, null);
+  assert.equal(neither.rows[0][0][0].text, 'Left');
+});
+
+test('renders Academy table markup for each heading combination', () => {
+  const doc = articleDoc({
+    blocks: [
+      paragraph('URL: /expert-advice/rimfire-vs-centerfire-ammo'),
+      paragraph('Asset Folder: blta5172dec2dcd9599'),
+      paragraph('Article Type: Explore'),
+      paragraph('Category: Shooting'),
+      paragraph('Title Tag: Rimfire vs Centerfire'),
+      paragraph('Meta Description: Compare rimfire and centerfire ammo.'),
+      paragraph('Rimfire vs Centerfire Ammo', { style: 'HEADING_1' }),
+      table([
+        ['Rimfire vs Centerfire: Key Differences', '', ''],
+        [run('Category', { bold: true }), run('Rimfire', { bold: true }), run('Centerfire', { bold: true })],
+        ['Recoil', 'Low', 'Higher']
+      ]),
+      table([
+        [run('Feature', { bold: true }), run('Rimfire', { bold: true })],
+        ['Cost', 'Lower']
+      ]),
+      table([
+        ['Comparison Title', '', ''],
+        ['Left value', 'Right value', 'Notes']
+      ])
+    ]
+  });
+  const parsed = parseArticleDoc(doc);
+  const { html } = renderArticle({ title: parsed.title, url: parsed.url, blocks: parsed.blocks, related: [], resolutions: {} });
+  assert.match(html, /colspan="3"><span class="text-white">Rimfire vs Centerfire: Key Differences<\/span>/);
+  assert.match(html, /bg-light-blue poppins-bold[^>]*>Category/);
+  assert.equal((html.match(/table-font color-dark-blue striped/g) || []).length, 3);
+  assert.match(html, /bg-light-blue poppins-bold[^>]*>Feature/);
+  assert.match(html, /colspan="3"><span class="text-white">Comparison Title<\/span>/);
+  assert.doesNotMatch(html, /Comparison Title[\s\S]*bg-light-blue poppins-bold[^>]*>Left value/);
+  assert.match(html, /<td><div><p>Left value<\/p><\/div><\/td>/);
 });
 
 test('renders a video slot with source types', () => {

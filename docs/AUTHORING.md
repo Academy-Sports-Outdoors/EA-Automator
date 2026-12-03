@@ -31,11 +31,25 @@ Meta Description: Find the perfect basketball hoop for your family.
 
 The Heading 1 is the article title. It becomes the Contentstack entry title and is not repeated in the body.
 
-Use Heading 2 and Heading 3 for sections. A Heading 2 named `Key Takeaways` becomes the blue takeaway box. Write each takeaway as a bullet. A bullet shaped like `Question? Answer` links to a later heading when the question matches that heading.
+Use Heading 2 and Heading 3 for sections. A Heading 2 named `Key Takeaways` becomes the blue takeaway box. Write each takeaway as a bullet. Prefer `Question? Answer` on one line.
+
+To add an in-page jumplink from a takeaway (or any body text) to a section:
+
+1. Keep a real Heading 2 or Heading 3 at the destination.
+2. Select the source text (usually the takeaway question).
+3. Insert → Link → Headings, and choose that destination heading.
+
+The importer turns that Docs heading link into `#section-slug` HTML. It does not guess jumplinks from similar wording. Google Docs bookmarks are not used: the Docs API does not expose bookmark positions, so heading links are the explicit supported path.
 
 `Frequently Asked Questions` is a Heading 2. Each answer can be its own paragraph shaped like `Question? Answer`.
 
-Comparison tables use a header row. A blank first row is ignored. Bullets become a list, and a numbered list stays numbered. Bold, italic, and http(s) links are kept.
+Comparison tables follow the Academy striped table pattern (main title bar, then column labels, then data). A blank first row is ignored.
+
+- Main heading (optional): put the title in the first row with only one non-empty cell. Merge that row across the columns in Docs, or leave the other cells blank. It becomes the blue full-width title bar (for example, `Rimfire vs Centerfire: Key Differences`).
+- Column headings (optional): put one label in each column and make those cells **bold**. They become the light-blue column header row. Skip this row, or leave it unbolded, when the table has no column headings.
+- Body rows are everything after those optional heading rows. A table may use a main heading, column headings, both, or neither.
+
+Bullets become a list, and a numbered list stays numbered. Bold, italic, and http(s) links are kept.
 
 Images are not uploaded by this importer. Mark each one in reading order:
 

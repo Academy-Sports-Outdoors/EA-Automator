@@ -259,7 +259,20 @@
           "elements": [
             {
               "textRun": {
-                "content": "Which is better, tempered glass? Tempered glass plays like the pros.\n"
+                "content": "Which is better, tempered glass?\n",
+                "textStyle": {
+                  "link": {
+                    "heading": {
+                      "id": "h.tempered",
+                      "tabId": "t.0"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "textRun": {
+                "content": " Tempered glass plays like the pros.\n"
               }
             }
           ],
@@ -289,12 +302,21 @@
           "elements": [
             {
               "textRun": {
-                "content": "Tempered Glass\n"
+                "content": "Tempered Glass\n",
+                "textStyle": {
+                  "link": {
+                    "heading": {
+                      "id": "h.tempered",
+                      "tabId": "t.0"
+                    }
+                  }
+                }
               }
             }
           ],
           "paragraphStyle": {
-            "namedStyleType": "HEADING_2"
+            "namedStyleType": "HEADING_2",
+            "headingId": "h.tempered"
           }
         }
       },
@@ -392,7 +414,10 @@
                         "elements": [
                           {
                             "textRun": {
-                              "content": "Feature\n"
+                              "content": "Feature\n",
+                              "textStyle": {
+                                "bold": true
+                              }
                             }
                           }
                         ]
@@ -407,7 +432,10 @@
                         "elements": [
                           {
                             "textRun": {
-                              "content": "Tempered Glass\n"
+                              "content": "Tempered Glass\n",
+                              "textStyle": {
+                                "bold": true
+                              }
                             }
                           }
                         ]
@@ -422,7 +450,10 @@
                         "elements": [
                           {
                             "textRun": {
-                              "content": "Acrylic\n"
+                              "content": "Acrylic\n",
+                              "textStyle": {
+                                "bold": true
+                              }
                             }
                           }
                         ]
@@ -472,6 +503,217 @@
                           {
                             "textRun": {
                               "content": "Good\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "tableCells": [
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Durability\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "High\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Medium\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "table": {
+          "tableRows": [
+            {
+              "tableCells": [
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Backboard Materials: Key Differences\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "tableCells": [
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Feature\n",
+                              "textStyle": {
+                                "bold": true
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Tempered Glass\n",
+                              "textStyle": {
+                                "bold": true
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Acrylic\n",
+                              "textStyle": {
+                                "bold": true
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "tableCells": [
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Feel\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Most like a gym\n"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "content": [
+                    {
+                      "paragraph": {
+                        "elements": [
+                          {
+                            "textRun": {
+                              "content": "Lighter rebound\n"
                             }
                           }
                         ]

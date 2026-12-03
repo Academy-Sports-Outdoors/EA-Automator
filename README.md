@@ -38,7 +38,10 @@ For a preview from a saved Docs API response:
 
 ```bash
 node scripts/import.js --doc-json test/fixtures/sample-doc.json --dry-run
+node scripts/import.js --doc-json test/fixtures/sample-all-components-doc.json --out out/sample-preview --dry-run
 ```
+
+`docs/ea-automator-sample-all-components.docx` is the author-facing sample Doc. It includes a columns-only comparison table and a second table with a main heading plus bold column headings. Regenerated preview HTML for that fixture lives under `out/sample-preview/`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -60,4 +63,4 @@ Run **Import Expert Advice Article** from the Actions tab.
 
 The workflow uses the same secret layout as `web-builder` and `aso-botpc-automation`. `CS_API_KEY` and `GOOGLE_SERVICE_ACCOUNT_JSON` are repository secrets. `CS_AUTHTOKEN` is a secret on the GitHub Environment named for the person running the workflow. The job runs the tests, writes the preview files, and adds Contentstack edit links to the job summary.
 
-An existing page is matched by the Doc's expert-advice URL. The importer rewrites that page's article rich text and fills in the shared style entries used by the current Expert Advice layout. Header, footer, author, and flags that the Doc does not mention stay as they are. A missing required label stops the run before any Contentstack write.
+An existing page is matched by the Doc's expert-advice URL. If the page's Main Components hold a rich text entry the importer made (titled `Expert Advice - <title> - RTF`), that entry is edited in place. If not, a new article rich text is created, and the page's other non-shared rich text entries are taken off Main Components. Those entries are not deleted, and the run summary links each one. Main Components is then rebuilt with the shared pseudo-header, CSS, and scripts entries around the article. Header, footer, author, and flags that the Doc does not mention stay as they are. A missing required label stops the run before any Contentstack write.

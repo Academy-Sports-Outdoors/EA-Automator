@@ -30,16 +30,45 @@ function withTag(tags) {
   return [...new Set([...(tags || []), IMPORTER_TAG])];
 }
 
-export function articleRichTextRef(page) {
+const IMPORTER_RICH_TEXT_TITLE = /^Expert Advice - .+ - RTF$/;
+
+export function isImporterRichText(entry) {
+  return IMPORTER_RICH_TEXT_TITLE.test(String(entry?.title || '').trim());
+}
+
+// Rich text refs on the page other than the shared pseudo-header, CSS, and scripts entries.
+export function pageArticleRichTextRefs(page) {
   const components = page?.main_components || [];
   const foreign = components.filter(item => item._content_type_uid && item._content_type_uid !== RICH_TEXT_TYPE);
   if (foreign.length) {
     const types = [...new Set(foreign.map(item => item._content_type_uid))].join(', ');
     throw new Error(`Page ${page.uid} has non-rich-text main components (${types}).`);
   }
-  const articles = components.filter(item => item.uid && !mainComponents('').some(shared => shared.uid === item.uid));
-  if (articles.length > 1) throw new Error(`Page ${page.uid} has ${articles.length} article rich text entries; expected one.`);
-  return articles[0] || null;
+  const shared = new Set(mainComponents('').map(item => item.uid).filter(Boolean));
+  const seen = new Set();
+  return components.filter(item => item.uid && !shared.has(item.uid) && !seen.has(item.uid) && seen.add(item.uid));
+}
+
+// Picks the importer-owned article rich text to edit in place. Every other
+// non-shared rich text on the page is reported as detached: the rebuilt
+// main_components leaves it off the page, but the entry itself is not deleted.
+async function resolveArticleRichText(client, page, title) {
+  if (!page) return { articleRichText: null, detached: [] };
+  const entries = [];
+  for (const ref of pageArticleRichTextRefs(page)) entries.push(await client.getEntry(RICH_TEXT_TYPE, ref.uid));
+  let owned = entries.filter(isImporterRichText);
+  if (owned.length > 1) {
+    const wanted = richTextTitle(title).toLowerCase();
+    owned = owned.filter(entry => entry.title.trim().toLowerCase() === wanted);
+    if (owned.length !== 1) {
+      throw new Error(`Page ${page.uid} has several importer rich text entries (${entries.filter(isImporterRichText).map(entry => entry.uid).join(', ')}) and none uniquely matches "${richTextTitle(title)}".`);
+    }
+  }
+  const articleRichText = owned[0] || null;
+  const detached = entries
+    .filter(entry => entry.uid !== articleRichText?.uid)
+    .map(entry => ({ uid: entry.uid, title: entry.title || '' }));
+  return { articleRichText, detached };
 }
 
 async function findByTitle(client, type, title) {
@@ -265,8 +294,7 @@ export async function planImport(parsed, client) {
   if (pages.length > 1) throw new Error(`Multiple expert advice pages use ${parsed.url}.`);
   const page = pages[0] || null;
   await assertTitleAvailable(client, PAGE_TYPE, parsed.title, page?.uid);
-  const articleRef = page ? articleRichTextRef(page) : null;
-  const articleRichText = articleRef ? await client.getEntry(RICH_TEXT_TYPE, articleRef.uid) : null;
+  const { articleRichText, detached } = await resolveArticleRichText(client, page, parsed.title);
   await assertTitleAvailable(client, RICH_TEXT_TYPE, richTextTitle(parsed.title), articleRichText?.uid);
 
   const organized = organizeAssets(await client.listFolderAssets(parsed.assetFolderUid));
@@ -280,6 +308,7 @@ export async function planImport(parsed, client) {
     parsed,
     page,
     articleRichText,
+    detachedRichText: detached,
     articleTypeRef,
     categoryRefs,
     html: rendered.html,
@@ -298,6 +327,8 @@ export async function planImport(parsed, client) {
       title: parsed.title,
       pageUid: page?.uid || null,
       richTextUid: articleRichText?.uid || null,
+      richTextAction: articleRichText ? 'update' : 'create',
+      detachedRichText: detached.map(entry => entry.uid),
       missingAssets: report.missing.length
     }
   };
@@ -379,6 +410,8 @@ export function changeReport(plan) {
     title: plan.parsed.title,
     pageUid: plan.summary.pageUid,
     richTextUid: plan.summary.richTextUid,
+    richTextAction: plan.summary.richTextAction,
+    detachedRichText: plan.detachedRichText || [],
     assets: {
       folderUid: plan.assetReport.folderUid,
       thumbnail: plan.assetReport.thumbnail?.filename || null,

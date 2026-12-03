@@ -4,23 +4,37 @@ export function run(text, options = {}) {
   if (options.bold) textStyle.bold = true;
   if (options.italic) textStyle.italic = true;
   if (options.href) textStyle.link = { url: options.href };
+  if (options.headingId) textStyle.link = { heading: { id: options.headingId, tabId: 't.0' } };
+  if (options.bookmarkId) textStyle.link = { bookmark: { id: options.bookmarkId, tabId: 't.0' } };
   if (Object.keys(textStyle).length) textRun.textStyle = textStyle;
   return { textRun };
 }
 
 export function paragraph(content, options = {}) {
   const paragraph = { elements: Array.isArray(content) ? content : [run(content, options)] };
-  if (options.style) paragraph.paragraphStyle = { namedStyleType: options.style };
+  if (options.style || options.headingId) {
+    paragraph.paragraphStyle = {
+      ...(options.style ? { namedStyleType: options.style } : {}),
+      ...(options.headingId ? { headingId: options.headingId } : {})
+    };
+  }
   if (options.bullet) paragraph.bullet = options.bullet;
   if (options.inlineObjectId) paragraph.elements.unshift({ inlineObjectElement: { inlineObjectId: options.inlineObjectId } });
   return { paragraph };
+}
+
+function cellContent(cell) {
+  if (typeof cell === 'string') return paragraph(cell);
+  if (Array.isArray(cell)) return paragraph(cell);
+  if (cell?.textRun) return paragraph([cell]);
+  return paragraph(cell);
 }
 
 export function table(rows) {
   return {
     table: {
       tableRows: rows.map(row => ({
-        tableCells: row.map(cell => ({ content: [paragraph(cell)] }))
+        tableCells: row.map(cell => ({ content: [cellContent(cell)] }))
       }))
     }
   };
@@ -54,16 +68,25 @@ export function sampleBlocks() {
     paragraph('<script>alert(1)</script>'),
     paragraph('Bad link', { href: 'javascript:alert(1)' }),
     paragraph('Key Takeaways', { style: 'HEADING_2' }),
-    paragraph('Which is better, tempered glass? Tempered glass plays like the pros.', { bullet }),
+    paragraph([
+      run('Which is better, tempered glass?', { headingId: 'h.tempered' }),
+      run(' Tempered glass plays like the pros.')
+    ], { bullet }),
     paragraph('Fill the base with sand.', { bullet }),
-    paragraph('Tempered Glass', { style: 'HEADING_2' }),
+    paragraph('Tempered Glass', { style: 'HEADING_2', headingId: 'h.tempered' }),
     paragraph('Tempered glass is the pro standard.'),
     paragraph('[Graphic: A family playing in the driveway.]'),
     paragraph('[Graphic: A hoop at sunset Hoop_image_2-desktop.png]'),
     table([
       ['', '', ''],
-      ['Feature', 'Tempered Glass', 'Acrylic'],
-      ['Rebound', 'Best', 'Good']
+      [run('Feature', { bold: true }), run('Tempered Glass', { bold: true }), run('Acrylic', { bold: true })],
+      ['Rebound', 'Best', 'Good'],
+      ['Durability', 'High', 'Medium']
+    ]),
+    table([
+      ['Backboard Materials: Key Differences', '', ''],
+      [run('Feature', { bold: true }), run('Tempered Glass', { bold: true }), run('Acrylic', { bold: true })],
+      ['Feel', 'Most like a gym', 'Lighter rebound']
     ]),
     paragraph('Check the base.', { bullet: steps }),
     paragraph('Frequently Asked Questions', { style: 'HEADING_2' }),

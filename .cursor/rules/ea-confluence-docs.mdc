@@ -1,0 +1,20 @@
+---
+description: Keep Expert Advice Automator Confluence docs in sync with product changes
+alwaysApply: true
+---
+
+# EA Automator Confluence documentation
+
+When you add, change, or remove an EA Automator feature, authoring rule, CLI flag, Action input, publish behavior, Doc component, or Contentstack write path, update the matching Confluence pages in the same turn (via `twg confluence content`, not Atlassian MCP if write is denied).
+
+Folder: [Expert Advice Automator](https://academysports.atlassian.net/wiki/spaces/OST/folder/6208552983) under OCD - OmniChannel Devs.
+
+| Page | Update when |
+| --- | --- |
+| [EA Automator Technical Architecture](https://academysports.atlassian.net/wiki/spaces/OST/pages/6207799306/EA+Automator+Technical+Architecture) | Parser/renderer/importer/client/config/workflow behavior, Contentstack model, auth, publish order, HTML rendering rules |
+| [Google Doc Structure for Expert Advice Articles](https://academysports.atlassian.net/wiki/spaces/OST/pages/6208028935/Google+Doc+Structure+for+Expert+Advice+Articles) | Metadata labels, body components, graphics, tables, takeaways/FAQ, jumplinks, Doc authoring constraints |
+| [EA Automator User Manual](https://academysports.atlassian.net/wiki/spaces/OST/pages/6207864920/EA+Automator+User+Manual) | Operator steps, Action inputs, Preview/Draft/Publish flow, troubleshooting, sample Doc/preview references |
+
+Also keep repo `docs/AUTHORING.md` and `README.md` aligned when those surfaces change.
+
+Do not leave Confluence stale after a feature lands. If a page cannot be updated (auth/permissions), say which page is out of date and why.
