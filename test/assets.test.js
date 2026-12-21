@@ -37,3 +37,19 @@ test('pairs numbered desktop and mobile files and prefers an explicit filename',
   assert.equal(resolved[3].missing, true);
   assert.deepEqual(unusedNames, ['notes.png']);
 });
+
+test('uses a -m or -mobile sibling as the mobile file for a named file without image_N', () => {
+  const diagram = { uid: 'a1', filename: 'A_diagram_of_a_cartridge.jpg', url: 'https://images.example/a.jpg', content_type: 'image/jpeg' };
+  const diagramMobile = { uid: 'a2', filename: 'A_diagram_of_a_cartridge-m.jpg', url: 'https://images.example/a-m.jpg', content_type: 'image/jpeg' };
+  const rifle = { uid: 'b1', filename: 'A_rifle.jpg', url: 'https://images.example/b.jpg', content_type: 'image/jpeg' };
+  const rifleMobile = { uid: 'b2', filename: 'A_rifle-mobile.jpg', url: 'https://images.example/b-mobile.jpg', content_type: 'image/jpeg' };
+  const lone = { uid: 'c1', filename: 'A_pile_of_ammo.jpg', url: 'https://images.example/c.jpg', content_type: 'image/jpeg' };
+  const organized = organizeAssets([diagram, diagramMobile, rifle, rifleMobile, lone]);
+  const { resolved, unused } = resolveAssetSlots([
+    { slot: 1, alt: 'Diagram', filename: 'A_diagram_of_a_cartridge.jpg' },
+    { slot: 2, alt: 'Rifle', filename: 'A_rifle.jpg' },
+    { slot: 3, alt: 'Ammo', filename: 'A_pile_of_ammo.jpg' }
+  ], organized);
+  assert.deepEqual(resolved.map(slot => [slot.desktop.uid, slot.mobile.uid]), [['a1', 'a2'], ['b1', 'b2'], ['c1', 'c1']]);
+  assert.deepEqual(unused, []);
+});

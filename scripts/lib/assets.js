@@ -51,13 +51,26 @@ export function organizeAssets(assets) {
   return { thumbnail, byIndex, named, files: body };
 }
 
+// For a named file X.ext, a folder file X-m.ext or X-mobile.ext is its mobile version
+// (the convention on hand-built pages whose files do not use image_N names).
+function mobileSibling(asset, organized) {
+  const match = String(asset.filename).match(/^(.*)(\.[^.]+)$/);
+  if (!match) return null;
+  const [, base, ext] = match;
+  for (const suffix of ['-mobile', '-m']) {
+    const sibling = organized.named.get(`${base}${suffix}${ext}`.toLowerCase());
+    if (sibling && sibling.uid !== asset.uid) return sibling;
+  }
+  return null;
+}
+
 function pairFor(asset, organized) {
   const index = indexFromFilename(asset.filename);
   const pair = index == null ? null : organized.byIndex.get(index);
   const role = roleFromFilename(asset.filename);
   if (role === 'mobile') return { desktop: pair?.desktop || asset, mobile: asset };
-  if (role === 'desktop') return { desktop: asset, mobile: pair?.mobile || asset };
-  return { desktop: asset, mobile: asset };
+  if (role === 'desktop') return { desktop: asset, mobile: pair?.mobile || mobileSibling(asset, organized) || asset };
+  return { desktop: asset, mobile: mobileSibling(asset, organized) || asset };
 }
 
 export function resolveAssetSlots(slots, organized) {

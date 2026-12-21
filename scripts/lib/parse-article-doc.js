@@ -106,6 +106,78 @@ function cellInlines(cell) {
   return inlines;
 }
 
+// Cell content as paragraphs and lists, so bullets inside a cell stay a real list.
+function cellBlocks(cell, lists) {
+  const blocks = [];
+  let list = null;
+  for (const block of cell?.content || []) {
+    const paragraph = block.paragraph;
+    if (!paragraph) continue;
+    const inlines = inlineRuns(paragraph);
+    if (!inlines.some(run => run.text.trim())) continue;
+    if (paragraph.bullet) {
+      const ordered = isOrdered(paragraph, lists);
+      if (!list || list.ordered !== ordered) {
+        list = { type: 'list', ordered, items: [] };
+        blocks.push(list);
+      }
+      list.items.push(inlines);
+      continue;
+    }
+    list = null;
+    blocks.push({ type: 'paragraph', inlines, style: paragraph.paragraphStyle?.namedStyleType || null });
+  }
+  return blocks;
+}
+
+function isCellHeading(block) {
+  if (block?.type !== 'paragraph') return false;
+  if (/^HEADING_\d$/.test(block.style || '')) return true;
+  const runs = block.inlines.filter(run => run.text.trim());
+  return runs.length > 0 && runs.every(run => run.bold);
+}
+
+// A [Columns] table: each cell is a column card with an optional subheading
+// (its first line, when bold or heading-styled) followed by paragraphs and lists.
+function columnsBlock(table, lists) {
+  const rows = [];
+  for (const row of table.tableRows || []) {
+    const cells = (row.tableCells || []).map(cell => {
+      const blocks = cellBlocks(cell, lists);
+      const heading = isCellHeading(blocks[0]) ? blocks.shift().inlines.map(run => ({ ...run, bold: false })) : null;
+      return { heading, blocks };
+    });
+    if (cells.every(cell => !cell.heading && !cell.blocks.length)) continue;
+    rows.push(cells);
+  }
+  if (!rows.length) throw new ArticleDocError('The table under [Columns] is empty.');
+  return { type: 'columns', rows, columnCount: Math.max(...rows.map(row => row.length)) };
+}
+
+const COLUMNS_MARKER = /^\[columns\]$/i;
+const EXPERT_TIP = /^expert tip:/i;
+
+// "Expert Tip: text" becomes the tip-box callout. The label is dropped from the
+// runs (it may span several runs, e.g. a bold "Expert Tip:") and rendered as the box heading.
+function expertTipBlock(runs) {
+  let remaining = 'expert tip:'.length;
+  const inlines = [];
+  for (const run of runs) {
+    if (remaining > 0) {
+      const take = Math.min(remaining, run.text.length);
+      remaining -= take;
+      const rest = run.text.slice(take);
+      if (rest) inlines.push({ ...run, text: rest });
+      continue;
+    }
+    inlines.push(run);
+  }
+  if (inlines.length) inlines[0] = { ...inlines[0], text: inlines[0].text.replace(/^\s+/, '') };
+  const body = inlines.filter(run => run.text);
+  if (!body.some(run => run.text.trim())) throw new ArticleDocError('An "Expert Tip:" paragraph needs its tip text on the same line.');
+  return { type: 'tip', label: 'Expert Tip:', inlines: body };
+}
+
 function isOrdered(paragraph, lists) {
   const bullet = paragraph.bullet;
   if (!bullet) return false;
@@ -162,7 +234,7 @@ function isColumnHeaderRow(row) {
  * Column headings: the next heading row where every filled cell is bold.
  * Either heading may be omitted; remaining rows are body data.
  */
-export function classifyTableRows(rows) {
+export function classifyTableRows(rows, rowBlocks = null) {
   if (!rows?.length) return { mainHeading: null, columnHeaders: null, rows: [], columnCount: 1 };
   const columnCount = Math.max(...rows.map(row => row.length));
   let index = 0;
@@ -179,12 +251,16 @@ export function classifyTableRows(rows) {
     index += 1;
   }
 
-  return {
+  const result = {
     mainHeading,
     columnHeaders,
     rows: rows.slice(index),
     columnCount
   };
+  // Body cells that hold a list keep their paragraph/list structure for rendering.
+  const bodyBlocks = rowBlocks?.slice(index);
+  if (bodyBlocks?.some(row => row.some(cell => cell.some(block => block.type === 'list')))) result.cellBlocks = bodyBlocks;
+  return result;
 }
 
 export function bodyWordCount(blocks) {
@@ -195,12 +271,22 @@ export function bodyWordCount(blocks) {
   for (const block of blocks) {
     if (block.type === 'heading') words.push(block.text);
     else if (block.type === 'image' && block.alt) words.push(block.alt);
-    else if (block.type === 'paragraph') walk(block.inlines);
+    else if (block.type === 'paragraph' || block.type === 'tip') walk(block.inlines);
     else if (block.type === 'list') for (const item of block.items) walk(item);
     else if (block.type === 'table') {
       if (block.mainHeading) walk(block.mainHeading);
       if (block.columnHeaders) for (const cell of block.columnHeaders) walk(cell);
       for (const row of block.rows || []) for (const cell of row) walk(cell);
+    } else if (block.type === 'columns') {
+      for (const row of block.rows) {
+        for (const cell of row) {
+          walk(cell.heading);
+          for (const inner of cell.blocks) {
+            if (inner.type === 'list') for (const item of inner.items) walk(item);
+            else walk(inner.inlines);
+          }
+        }
+      }
     }
   }
   return words.join(' ').trim().split(/\s+/).filter(Boolean).length;
@@ -319,16 +405,24 @@ export function parseArticleDoc(doc) {
     blocks.push({ type: 'image', slot, alt: alt || 'Article image', filename: filename || null });
   };
 
+  let columnsPending = false;
   for (const block of source.slice(titleIndex + 1)) {
     if (block.table) {
       flushList();
+      if (columnsPending) {
+        columnsPending = false;
+        blocks.push(columnsBlock(block.table, data.lists));
+        continue;
+      }
       const rows = [];
+      const rowBlocks = [];
       for (const row of block.table.tableRows || []) {
         const cells = (row.tableCells || []).map(cellInlines);
         if (cells.every(cell => !cell.some(inline => inline.text?.trim()))) continue;
         rows.push(cells);
+        rowBlocks.push((row.tableCells || []).map(cell => cellBlocks(cell, data.lists)));
       }
-      if (rows.length) blocks.push({ type: 'table', ...classifyTableRows(rows) });
+      if (rows.length) blocks.push({ type: 'table', ...classifyTableRows(rows, rowBlocks) });
       continue;
     }
     const paragraph = block.paragraph;
@@ -336,6 +430,15 @@ export function parseArticleDoc(doc) {
     const style = paragraph.paragraphStyle?.namedStyleType;
     const text = clean(paragraphText(paragraph));
     const images = (paragraph.elements || []).filter(element => element.inlineObjectElement);
+    if (COLUMNS_MARKER.test(text)) {
+      if (columnsPending) throw new ArticleDocError('Two [Columns] markers in a row; put one directly above each table.');
+      flushList();
+      columnsPending = true;
+      continue;
+    }
+    if (columnsPending && (text || images.length)) {
+      throw new ArticleDocError(`[Columns] must be directly above a table, but it is followed by "${text.slice(0, 60) || 'an image'}".`);
+    }
     if (images.length || /\[Graphic:/i.test(text)) {
       flushList();
       const named = filenameToken(text);
@@ -375,9 +478,14 @@ export function parseArticleDoc(doc) {
     }
     if (!text) continue;
     flushList();
+    if (EXPERT_TIP.test(text)) {
+      blocks.push(expertTipBlock(inlineRuns(paragraph)));
+      continue;
+    }
     blocks.push({ type: 'paragraph', inlines: inlineRuns(paragraph) });
   }
   flushList();
+  if (columnsPending) throw new ArticleDocError('[Columns] must be directly above a table, but nothing follows it.');
   if (!blocks.length) throw new ArticleDocError('Article body is empty.');
 
   const words = bodyWordCount(blocks);

@@ -206,6 +206,76 @@ test('renders Academy table markup for each heading combination', () => {
   assert.match(html, /<td><div><p>Left value<\/p><\/div><\/td>/);
 });
 
+const META = [
+  paragraph('URL: /expert-advice/rimfire-vs-centerfire-ammo'),
+  paragraph('Asset Folder: blta5172dec2dcd9599'),
+  paragraph('Article Type: Explore'),
+  paragraph('Category: Shooting'),
+  paragraph('Title Tag: Rimfire vs Centerfire'),
+  paragraph('Meta Description: Compare rimfire and centerfire ammo.'),
+  paragraph('Rimfire vs Centerfire Ammo', { style: 'HEADING_1' })
+];
+const BULLET = { listId: 'bullets', nestingLevel: 0 };
+const LISTS = { bullets: { listProperties: { nestingLevels: [{ glyphType: 'BULLET' }] } } };
+const prosCons = (heading, items, options = { bold: true }) => ({
+  paragraphs: [paragraph(heading, options), ...items.map(item => paragraph(item, { bullet: BULLET }))]
+});
+
+test('renders a [Columns] table as the pros and cons grid with subheadings and lists', () => {
+  const doc = articleDoc({
+    lists: LISTS,
+    blocks: [
+      ...META,
+      paragraph('Rimfire vs Centerfire: Pros and Cons', { style: 'HEADING_2' }),
+      paragraph('[Columns]'),
+      table([
+        [prosCons('Rimfire Pros', ['Less recoil and noise.', 'Firearms & ammo are less expensive.']), prosCons('Rimfire Cons', ['Cannot be reloaded.'])],
+        [prosCons('Centerfire Pros', ['Can be reloaded.'], { style: 'HEADING_3' }), prosCons('Centerfire Cons', ['Cost per round is higher.'])]
+      ])
+    ]
+  });
+  const parsed = parseArticleDoc(doc);
+  const columns = parsed.blocks.find(block => block.type === 'columns');
+  assert.equal(parsed.blocks.some(block => block.type === 'table'), false);
+  assert.equal(columns.rows.length, 2);
+  assert.equal(columns.rows[1][0].heading[0].text, 'Centerfire Pros');
+
+  const { html } = renderArticle({ title: parsed.title, url: parsed.url, blocks: parsed.blocks, related: [], resolutions: {} });
+  assert.match(html, /<table class="table-font color-dark-blue striped" style="border: 0px;">/);
+  assert.equal((html.match(/<td class="align-top td-nb-nbg"/g) || []).length, 4);
+  assert.match(html, /<div><h4 class="color-dark-blue">Rimfire Pros<\/h4><ul><li>Less recoil and noise\.<\/li><li>Firearms &amp; ammo are less expensive\.<\/li><\/ul><\/div>/);
+  assert.match(html, /<h4 class="color-dark-blue">Centerfire Pros<\/h4><ul><li>Can be reloaded\.<\/li><\/ul>/);
+  assert.doesNotMatch(html, /\[Columns\]/);
+  assert.doesNotMatch(html, /swipe-icon/);
+});
+
+test('keeps an unmarked table with bullets as a striped table and renders its bullets as a list', () => {
+  const doc = articleDoc({
+    lists: LISTS,
+    blocks: [
+      ...META,
+      table([
+        [run('Feature', { bold: true }), run('Rimfire', { bold: true })],
+        ['Best uses', { paragraphs: [paragraph('Plinking', { bullet: BULLET }), paragraph('Small game', { bullet: BULLET })] }],
+        ['Cost', 'Lower']
+      ])
+    ]
+  });
+  const parsed = parseArticleDoc(doc);
+  assert.equal(parsed.blocks.some(block => block.type === 'columns'), false);
+  const { html } = renderArticle({ title: parsed.title, url: parsed.url, blocks: parsed.blocks, related: [], resolutions: {} });
+  assert.match(html, /bg-light-blue poppins-bold[^>]*>Feature/);
+  assert.match(html, /<td><div><ul><li>Plinking<\/li><li>Small game<\/li><\/ul><\/div><\/td>/);
+  assert.match(html, /<td><div><p>Lower<\/p><\/div><\/td>/);
+});
+
+test('rejects a [Columns] marker that is not directly above a table', () => {
+  const misplaced = articleDoc({ blocks: [...META, paragraph('[Columns]'), paragraph('Some text.')] });
+  assert.throws(() => parseArticleDoc(misplaced), /\[Columns\] must be directly above a table/);
+  const trailing = articleDoc({ blocks: [...META, paragraph('Intro.'), paragraph('[columns]')] });
+  assert.throws(() => parseArticleDoc(trailing), /nothing follows it/);
+});
+
 test('renders a video slot with source types', () => {
   const { html } = renderArticle({
     title: 'Video',
@@ -224,4 +294,22 @@ test('renders a video slot with source types', () => {
   });
   assert.match(html, /<video class="w100-hauto shadow-img br-8" controls playsinline preload="metadata">/);
   assert.match(html, /type="video\/mp4"/);
+});
+
+test('renders an "Expert Tip:" paragraph as the tip-box callout', () => {
+  const doc = articleDoc({
+    blocks: [
+      ...META,
+      paragraph('Reloading Considerations', { style: 'HEADING_3' }),
+      paragraph([run('Expert Tip:', { bold: true }), run(' Consult the '), run('instruction manual', { italic: true }), run(' before reloading.')]),
+      paragraph('An expert tip: lowercase mid-sentence text stays a paragraph.')
+    ]
+  });
+  const parsed = parseArticleDoc(doc);
+  const tip = parsed.blocks.find(block => block.type === 'tip');
+  assert.equal(tip.inlines.map(run => run.text).join(''), 'Consult the instruction manual before reloading.');
+  const { html } = renderArticle({ title: parsed.title, url: parsed.url, blocks: parsed.blocks, related: [], resolutions: {} });
+  assert.match(html, /<div class="row mb-5"><div class="col-12"><div class="tip-box bg-light-blue thick-border-left"><h3 class="color-dark-blue text-left p-0">Expert Tip:<\/h3><p>Consult the <em>instruction manual<\/em> before reloading\.<\/p><\/div><\/div><\/div>/);
+  assert.match(html, /<p>An expert tip: lowercase mid-sentence text stays a paragraph\.<\/p>/);
+  assert.throws(() => parseArticleDoc(articleDoc({ blocks: [...META, paragraph('Expert Tip:')] })), /needs its tip text on the same line/);
 });

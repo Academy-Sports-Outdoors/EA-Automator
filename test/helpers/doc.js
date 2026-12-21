@@ -34,7 +34,8 @@ export function table(rows) {
   return {
     table: {
       tableRows: rows.map(row => ({
-        tableCells: row.map(cell => ({ content: [cellContent(cell)] }))
+        // A cell can be { paragraphs: [...] } to hold several paragraphs, e.g. a subheading plus bullets.
+        tableCells: row.map(cell => ({ content: cell?.paragraphs ? cell.paragraphs : [cellContent(cell)] }))
       }))
     }
   };
