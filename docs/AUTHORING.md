@@ -48,6 +48,26 @@ Comparison tables follow the Academy striped table pattern (main title bar, then
 - Main heading (optional): put the title in the first row with only one non-empty cell. Merge that row across the columns in Docs, or leave the other cells blank. It becomes the blue full-width title bar (for example, `Rimfire vs Centerfire: Key Differences`).
 - Column headings (optional): put one label in each column and make those cells **bold**. They become the light-blue column header row. Skip this row, or leave it unbolded, when the table has no column headings.
 - Body rows are everything after those optional heading rows. A table may use a main heading, column headings, both, or neither.
+- Bullets inside a body cell stay a bulleted list in that cell.
+
+For a grid of side-by-side lists, such as pros and cons, put a line containing only `[Columns]` directly above the table:
+
+```text
+Rimfire vs Centerfire: Pros and Cons        ← Heading 2, above the marker
+[Columns]
+┌──────────────────────────────┬──────────────────────────────┐
+│ Rimfire Pros                 │ Rimfire Cons                 │  ← bold first line
+│ • Less recoil and noise.     │ • Cannot be reloaded.        │  ← bullets
+├──────────────────────────────┼──────────────────────────────┤
+│ Centerfire Pros              │ Centerfire Cons              │
+│ • Can be reloaded.           │ • Cost per round is higher.  │
+└──────────────────────────────┴──────────────────────────────┘
+```
+
+- Each cell becomes one block of the grid, laid out the way the cells are in the Doc.
+- The first line of a cell becomes its subheading when it is **bold** or styled as a heading. The rest of the cell (bullets, numbered lists, paragraphs) follows under it.
+- Put the section title above the marker as a normal Heading 2, not inside the table.
+- The marker must be the line immediately above the table. A `[Columns]` line followed by anything else stops the run. Without the marker, every table is a striped comparison table, even if its cells contain bullets.
 
 Bullets become a list, and a numbered list stays numbered. Bold, italic, and http(s) links are kept.
 

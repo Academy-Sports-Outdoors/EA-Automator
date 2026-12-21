@@ -224,17 +224,46 @@ function tableColumnHeadingRow(columnHeaders, anchors) {
   return `<tr>${cells}</tr>`;
 }
 
-function tableBodyRows(rows, anchors) {
-  return (rows || []).map(row => {
-    const cells = row.map(cell => `<td><div><p>${renderInlines(cell, anchors)}</p></div></td>`).join('');
+function cellBlocksHtml(blocks, anchors) {
+  return (blocks || []).map(block => {
+    if (block.type === 'list') {
+      const tag = block.ordered ? 'ol' : 'ul';
+      return `<${tag}>${block.items.map(item => `<li>${renderInlines(item, anchors)}</li>`).join('')}</${tag}>`;
+    }
+    return `<p>${renderInlines(block.inlines, anchors)}</p>`;
+  }).join('');
+}
+
+function tableBodyRows(rows, anchors, cellBlocks = null) {
+  return (rows || []).map((row, rowIndex) => {
+    const cells = row.map((cell, cellIndex) => {
+      const blocks = cellBlocks?.[rowIndex]?.[cellIndex];
+      const inner = blocks?.some(block => block.type === 'list') ? cellBlocksHtml(blocks, anchors) : `<p>${renderInlines(cell, anchors)}</p>`;
+      return `<td><div>${inner}</div></td>`;
+    }).join('');
     return `<tr>${cells}</tr>`;
   }).join('');
 }
 
 function tableHtml(table, anchors) {
   const columnCount = tableColumnCount(table);
-  const body = `${tableMainHeadingRow(table.mainHeading, columnCount, anchors)}${tableColumnHeadingRow(table.columnHeaders, anchors)}${tableBodyRows(table.rows, anchors)}`;
+  const body = `${tableMainHeadingRow(table.mainHeading, columnCount, anchors)}${tableColumnHeadingRow(table.columnHeaders, anchors)}${tableBodyRows(table.rows, anchors, table.cellBlocks)}`;
   return `<div class="row"><div class="col-12"><div class="table-responsive mb-2"><span class="table-responsive-swipe-right-icon d-sm-block"><img class="swipe-icon nodesktop" src="${TABLE_SWIPE_ICON}" alt="Swipe Right Icon"></span><table class="table-font color-dark-blue striped"><tbody>${body}</tbody></table></div></div></div>`;
+}
+
+// [Columns] grid, matching the hand-built pros/cons markup on academy.com:
+// a borderless table whose cells hold an h4 subheading and their content.
+function columnsHtml(columns, anchors) {
+  const columnCount = Math.max(1, columns.columnCount || 0);
+  const rows = columns.rows.map(row => {
+    const cells = Array.from({ length: columnCount }, (_, index) => {
+      const cell = row[index];
+      const heading = cell?.heading?.length ? `<h4 class="color-dark-blue">${renderInlines(cell.heading, anchors)}</h4>` : '';
+      return `<td class="align-top td-nb-nbg" style="background-color: rgba(0, 0, 0, 0);"><div>${heading}${cellBlocksHtml(cell?.blocks, anchors)}</div></td>`;
+    }).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+  return `<div class="row"><div class="col-12"><div class="table-responsive mb-2"><table class="table-font color-dark-blue striped" style="border: 0px;"><tbody>${rows}</tbody></table></div></div></div>`;
 }
 
 function listHtml(list, anchors) {
@@ -274,6 +303,10 @@ export function renderArticle({ title, url, blocks, related = [], resolutions = 
     }
     if (node.type === 'table') {
       content.push(tableHtml(node, anchors));
+      continue;
+    }
+    if (node.type === 'columns') {
+      content.push(columnsHtml(node, anchors));
       continue;
     }
     if (node.type === 'image') {
