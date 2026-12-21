@@ -295,3 +295,21 @@ test('renders a video slot with source types', () => {
   assert.match(html, /<video class="w100-hauto shadow-img br-8" controls playsinline preload="metadata">/);
   assert.match(html, /type="video\/mp4"/);
 });
+
+test('renders an "Expert Tip:" paragraph as the tip-box callout', () => {
+  const doc = articleDoc({
+    blocks: [
+      ...META,
+      paragraph('Reloading Considerations', { style: 'HEADING_3' }),
+      paragraph([run('Expert Tip:', { bold: true }), run(' Consult the '), run('instruction manual', { italic: true }), run(' before reloading.')]),
+      paragraph('An expert tip: lowercase mid-sentence text stays a paragraph.')
+    ]
+  });
+  const parsed = parseArticleDoc(doc);
+  const tip = parsed.blocks.find(block => block.type === 'tip');
+  assert.equal(tip.inlines.map(run => run.text).join(''), 'Consult the instruction manual before reloading.');
+  const { html } = renderArticle({ title: parsed.title, url: parsed.url, blocks: parsed.blocks, related: [], resolutions: {} });
+  assert.match(html, /<div class="row mb-5"><div class="col-12"><div class="tip-box bg-light-blue thick-border-left"><h3 class="color-dark-blue text-left p-0">Expert Tip:<\/h3><p>Consult the <em>instruction manual<\/em> before reloading\.<\/p><\/div><\/div><\/div>/);
+  assert.match(html, /<p>An expert tip: lowercase mid-sentence text stays a paragraph\.<\/p>/);
+  assert.throws(() => parseArticleDoc(articleDoc({ blocks: [...META, paragraph('Expert Tip:')] })), /needs its tip text on the same line/);
+});

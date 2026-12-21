@@ -251,6 +251,11 @@ function tableHtml(table, anchors) {
   return `<div class="row"><div class="col-12"><div class="table-responsive mb-2"><span class="table-responsive-swipe-right-icon d-sm-block"><img class="swipe-icon nodesktop" src="${TABLE_SWIPE_ICON}" alt="Swipe Right Icon"></span><table class="table-font color-dark-blue striped"><tbody>${body}</tbody></table></div></div></div>`;
 }
 
+// "Expert Tip:" callout, matching the tip-box markup on hand-built academy.com articles.
+function tipHtml(tip, anchors) {
+  return `<div class="row mb-5"><div class="col-12"><div class="tip-box bg-light-blue thick-border-left"><h3 class="color-dark-blue text-left p-0">${escapeText(tip.label)}</h3><p>${renderInlines(tip.inlines, anchors)}</p></div></div></div>`;
+}
+
 // [Columns] grid, matching the hand-built pros/cons markup on academy.com:
 // a borderless table whose cells hold an h4 subheading and their content.
 function columnsHtml(columns, anchors) {
@@ -307,6 +312,10 @@ export function renderArticle({ title, url, blocks, related = [], resolutions = 
     }
     if (node.type === 'columns') {
       content.push(columnsHtml(node, anchors));
+      continue;
+    }
+    if (node.type === 'tip') {
+      content.push(tipHtml(node, anchors));
       continue;
     }
     if (node.type === 'image') {

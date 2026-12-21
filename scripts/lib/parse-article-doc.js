@@ -155,6 +155,28 @@ function columnsBlock(table, lists) {
 }
 
 const COLUMNS_MARKER = /^\[columns\]$/i;
+const EXPERT_TIP = /^expert tip:/i;
+
+// "Expert Tip: text" becomes the tip-box callout. The label is dropped from the
+// runs (it may span several runs, e.g. a bold "Expert Tip:") and rendered as the box heading.
+function expertTipBlock(runs) {
+  let remaining = 'expert tip:'.length;
+  const inlines = [];
+  for (const run of runs) {
+    if (remaining > 0) {
+      const take = Math.min(remaining, run.text.length);
+      remaining -= take;
+      const rest = run.text.slice(take);
+      if (rest) inlines.push({ ...run, text: rest });
+      continue;
+    }
+    inlines.push(run);
+  }
+  if (inlines.length) inlines[0] = { ...inlines[0], text: inlines[0].text.replace(/^\s+/, '') };
+  const body = inlines.filter(run => run.text);
+  if (!body.some(run => run.text.trim())) throw new ArticleDocError('An "Expert Tip:" paragraph needs its tip text on the same line.');
+  return { type: 'tip', label: 'Expert Tip:', inlines: body };
+}
 
 function isOrdered(paragraph, lists) {
   const bullet = paragraph.bullet;
@@ -249,7 +271,7 @@ export function bodyWordCount(blocks) {
   for (const block of blocks) {
     if (block.type === 'heading') words.push(block.text);
     else if (block.type === 'image' && block.alt) words.push(block.alt);
-    else if (block.type === 'paragraph') walk(block.inlines);
+    else if (block.type === 'paragraph' || block.type === 'tip') walk(block.inlines);
     else if (block.type === 'list') for (const item of block.items) walk(item);
     else if (block.type === 'table') {
       if (block.mainHeading) walk(block.mainHeading);
@@ -456,6 +478,10 @@ export function parseArticleDoc(doc) {
     }
     if (!text) continue;
     flushList();
+    if (EXPERT_TIP.test(text)) {
+      blocks.push(expertTipBlock(inlineRuns(paragraph)));
+      continue;
+    }
     blocks.push({ type: 'paragraph', inlines: inlineRuns(paragraph) });
   }
   flushList();
